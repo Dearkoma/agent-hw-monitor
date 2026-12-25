@@ -1,16 +1,8 @@
 #!/usr/bin/env node
-import { debugLog } from '../core/log.ts';
+// Command modules are imported lazily so the short-lived sampler process does not load adapters, installer or report code.
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { adapterRegistry } from '../adapters/registry.ts';
-import { readStdin, runHook } from '../adapters/shared/hooks.ts';
-import { PLATFORM_IDS, type PlatformId } from '../adapters/types.ts';
-import { loadConfig } from '../core/config.ts';
-import { renderCallDetail, renderCallList } from '../core/render/report.ts';
-import { renderStatusline } from '../core/render/statusline.ts';
-import { runSampler } from '../core/sampler.ts';
-import { findCall, latestCall, listCalls, readChanges } from '../core/store.ts';
-import { installPlatforms, makeCliCommands, selectPlatforms, uninstallPlatforms } from '../installer/index.ts';
+import type { PlatformId } from '../adapters/types.ts';
 
 function parseFlags(args: string[]): Record<string, string> {
   const flags: Record<string, string> = {};
@@ -30,11 +22,7 @@ function parseFlags(args: string[]): Record<string, string> {
   return flags;
 }
 
-function isPlatformId(value: string): value is PlatformId {
-  return (PLATFORM_IDS as readonly string[]).includes(value);
-}
-
-function cmdSample(flags: Record<string, string>): Promise<void> | void {
+async function cmdSample(flags: Record<string, string>): Promise<void> {
   const callDir = flags['call-dir'];
   const stopFile = flags['stop-file'];
   const agentPid = Number(flags['agent-pid']);
@@ -53,16 +41,13 @@ function cmdSample(flags: Record<string, string>): Promise<void> | void {
     .split(',')
     .map((s) => Number(s))
     .filter((n) => Number.isFinite(n) && n > 0);
-  return runSampler({
-    callDir,
-    agentPid,
-    intervalMs,
-    stopFile,
-    excludePids,
-  }).then(() => undefined);
+  const { runSampler } = await import('../core/sampler.ts');
+  await runSampler({ callDir, agentPid, intervalMs, stopFile, excludePids });
 }
 
-function cmdReport(flags: Record<string, string>): void {
+async function cmdReport(flags: Record<string, string>): Promise<void> {
+  const [{ loadConfig }, { renderCallDetail, renderCallList }, { findCall, latestCall, listCalls, readChanges }] =
+    await Promise.all([import('../core/config.ts'), import('../core/render/report.ts'), import('../core/store.ts')]);
   const config = loadConfig(flags['data-dir']);
   const dataDir = config.dataDir;
 
@@ -89,14 +74,18 @@ async function cmdHook(phase: string, flags: Record<string, string>): Promise<vo
     process.stderr.write('usage: agent-hw-monitor hook <pre|post> --platform <id>\n');
     return;
   }
+  const [{ PLATFORM_IDS }, { runHook }] = await Promise.all([
+    import('../adapters/types.ts'),
+    import('../adapters/shared/hooks.ts'),
+  ]);
   const platform = flags['platform'];
-  if (!platform || !isPlatformId(platform)) {
+  if (!platform || !(PLATFORM_IDS as readonly string[]).includes(platform)) {
     process.stderr.write(`unknown platform: ${platform ?? ''}\n`);
     return;
   }
   const agentPid = flags['agent-pid'] ? Number(flags['agent-pid']) : undefined;
   try {
-    await runHook(phase, platform, { agentPid, dataDir: flags['data-dir'] });
+    await runHook(phase, platform as PlatformId, { agentPid, dataDir: flags['data-dir'] });
   } catch (err) {
     // never block the agent because of a monitoring failure
     process.stderr.write(`agent-hw-monitor hook ${phase} failed: ${String(err)}\n`);
@@ -105,6 +94,11 @@ async function cmdHook(phase: string, flags: Record<string, string>): Promise<vo
 
 async function cmdStatusline(flags: Record<string, string>): Promise<void> {
   let cwd = process.cwd();
+  const [{ loadConfig }, { readStdin }, { renderStatusline }] = await Promise.all([
+    import('../core/config.ts'),
+    import('../adapters/shared/hooks.ts'),
+    import('../core/render/statusline.ts'),
+  ]);
   try {
     const raw = await readStdin();
     if (raw.trim()) {
@@ -114,18 +108,20 @@ async function cmdStatusline(flags: Record<string, string>): Promise<void> {
       if (typeof candidate === 'string' && candidate.length > 0) cwd = candidate;
     }
   } catch (err) {
-    debugLog('cli/index', err);
-    // fall back to process.cwd()
+    process.stderr.write(`agent-hw-monitor statusline: ignoring stdin (${String(err)})\n`);
   }
   const config = loadConfig(flags['data-dir']);
   const line = renderStatusline(config.dataDir, cwd);
   if (line) process.stdout.write(`${line}\n`);
 }
 
-function cmdInstall(flags: Record<string, string>): void {
+async function cmdInstall(flags: Record<string, string>): Promise<void> {
+  const [{ adapterRegistry }, { installPlatforms, makeCliCommands, selectPlatforms }] = await Promise.all([
+    import('../adapters/registry.ts'),
+    import('../installer/index.ts'),
+  ]);
   const home = flags['home'] ?? homedir();
-  const cliPath = fileURLToPath(import.meta.url);
-  const cmd = makeCliCommands(process.execPath, cliPath);
+  const cmd = makeCliCommands(process.execPath, fileURLToPath(import.meta.url));
   let targets: PlatformId[];
   try {
     targets = selectPlatforms(adapterRegistry, flags['platform'] ?? 'all');
@@ -148,7 +144,11 @@ function cmdInstall(flags: Record<string, string>): void {
   if (failed > 0) process.exitCode = 1;
 }
 
-function cmdUninstall(flags: Record<string, string>): void {
+async function cmdUninstall(flags: Record<string, string>): Promise<void> {
+  const [{ adapterRegistry }, { selectPlatforms, uninstallPlatforms }] = await Promise.all([
+    import('../adapters/registry.ts'),
+    import('../installer/index.ts'),
+  ]);
   const home = flags['home'] ?? homedir();
   let targets: PlatformId[];
   try {
@@ -171,37 +171,21 @@ function cmdUninstall(flags: Record<string, string>): void {
   if (failed > 0) process.exitCode = 1;
 }
 
+async function cmdPlatforms(): Promise<void> {
+  const { adapterRegistry } = await import('../adapters/registry.ts');
+  process.stdout.write(`${Object.keys(adapterRegistry).join('\n')}\n`);
+}
+
 async function main(): Promise<void> {
   const [command, ...rest] = process.argv.slice(2);
   const flags = parseFlags(rest);
-  if (command === 'sample') {
-    await cmdSample(flags);
-    return;
-  }
-  if (command === 'report') {
-    cmdReport(flags);
-    return;
-  }
-  if (command === 'hook') {
-    await cmdHook(rest[0], flags);
-    return;
-  }
-  if (command === 'statusline') {
-    await cmdStatusline(flags);
-    return;
-  }
-  if (command === 'install') {
-    cmdInstall(flags);
-    return;
-  }
-  if (command === 'uninstall') {
-    cmdUninstall(flags);
-    return;
-  }
-  if (command === 'platforms') {
-    process.stdout.write(`${Object.keys(adapterRegistry).join('\n')}\n`);
-    return;
-  }
+  if (command === 'sample') return cmdSample(flags);
+  if (command === 'report') return cmdReport(flags);
+  if (command === 'hook') return cmdHook(rest[0], flags);
+  if (command === 'statusline') return cmdStatusline(flags);
+  if (command === 'install') return cmdInstall(flags);
+  if (command === 'uninstall') return cmdUninstall(flags);
+  if (command === 'platforms') return cmdPlatforms();
   process.stdout.write('usage: agent-hw-monitor <sample|report|hook|statusline|install|uninstall|platforms> [options]\n');
   process.exitCode = command ? 1 : 0;
 }
