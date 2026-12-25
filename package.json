@@ -1,0 +1,53 @@
+{
+  "name": "agent-hw-monitor",
+  "version": "0.1.0",
+  "description": "Real-time hardware monitor plugin for AI coding agents",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "agent-hw-monitor": "./src/cli/index.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/adapters/opencode/server.ts",
+    "./tui": "./src/adapters/opencode/tui.tsx",
+    "./client": "./src/adapters/deepseek-harness/client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": []
+    }
+  },
+  "files": [
+    "src",
+    "docs",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "build": "npm pack --dry-run"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "diff": "^8.0.2",
+    "koffi": "^3.5.1",
+    "systeminformation": "^5.27.7"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "^2.6.7",
+    "@opentui/core": "^0.9.19",
+    "@opentui/solid": "^0.9.19",
+    "@types/node": "^24.0.0",
+    "solid-js": "^1.9.21",
+    "typescript": "^5.9.0"
+  }
+}
