@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { isShellProcessName } from '../../src/core/attribution.ts';
 import { collectDisk, parseDiskstats, parseIoregBytes } from '../../src/core/metrics/disk.ts';
 import { collectGpu, normalizeGraphics, parseNvidiaSmi, parseSystemProfilerGpu } from '../../src/core/metrics/gpu.ts';
 import { collectNetwork, parseNetstatIb, parseProcNetDev } from '../../src/core/metrics/network.ts';
@@ -126,6 +127,16 @@ test('platform parsers handle fixtures', () => {
   });
 
   assert.deepEqual(parseCsvLine('"a","b,c","d""e"'), ['a', 'b,c', 'd"e']);
+});
+
+test('shell detection skips bash.exe/paths so the agent process is picked', () => {
+  assert.equal(isShellProcessName('bash.exe'), true);
+  assert.equal(isShellProcessName('C:\\Program Files\\Git\\bin\\bash.exe'), true);
+  assert.equal(isShellProcessName('-bash'), true);
+  assert.equal(isShellProcessName('cmd.exe'), true);
+  assert.equal(isShellProcessName('powershell.exe'), true);
+  assert.equal(isShellProcessName('claude.exe'), false);
+  assert.equal(isShellProcessName('node.exe'), false);
 });
 
 test('collectSystem returns sane values', async () => {

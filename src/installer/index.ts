@@ -4,7 +4,8 @@ import { PLATFORM_IDS, type Adapter, type CliCommands, type PlatformId } from '.
 export const CLAUDE_CODE_MARKER = 'hook pre --platform claude-code';
 
 export function quoteArg(value: string): string {
-  return /[\s"]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value;
+  // always quote: Windows hook commands are run through Git Bash, which strips backslashes from unquoted paths
+  return `"${value.replace(/"/g, '\\"')}"`;
 }
 
 export function makeCliCommands(nodePath: string, cliPath: string): CliCommands {

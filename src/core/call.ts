@@ -98,6 +98,7 @@ export async function startCall(input: StartCallInput): Promise<StartCallResult>
     cwd,
     projectHash: projHash,
     startedAt,
+    agentPid: input.agentPid,
     command: input.command,
     status: 'running',
   });
