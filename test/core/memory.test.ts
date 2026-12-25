@@ -17,6 +17,8 @@ test('sampler process exits after stop and stays under 100MB RSS', async () => {
     const child = spawn(
       process.execPath,
       [
+        '--max-semi-space-size=2',
+        '--max-old-space-size=64',
         cli,
         'sample',
         '--call-dir',

@@ -100,7 +100,10 @@ function cliPath(): string {
 
 export function spawnSampler(opts: SamplerOptions): number {
   mkdirSync(opts.callDir, { recursive: true });
+  // smaller V8 young generation keeps the short-lived sampler under the 100MB RSS budget on macOS arm64
   const args = [
+    '--max-semi-space-size=2',
+    '--max-old-space-size=64',
     cliPath(),
     'sample',
     '--call-dir',
