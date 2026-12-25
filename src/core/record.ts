@@ -73,11 +73,21 @@ export type OutputRecord = {
   exitCode?: number | null;
 };
 
+export type SamplerMemory = {
+  rss: number;
+  heapTotal: number;
+  heapUsed: number;
+  external: number;
+  arrayBuffers: number;
+};
+
 export type SamplerMeta = {
   startedAt: string;
   endedAt: string;
   samples: number;
   peakRssBytes: number;
+  peakMemory?: SamplerMemory;
+  startRssBytes?: number;
   unavailable: string[];
   error?: string;
 };

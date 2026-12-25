@@ -44,7 +44,7 @@ test('sampler process exits after stop and stays under 100MB RSS', async () => {
     assert.ok(meta.samples >= 3, `expected at least 3 samples, got ${meta.samples}`);
     assert.ok(
       meta.peakRssBytes < 100 * 1024 * 1024,
-      `peak RSS ${meta.peakRssBytes} bytes exceeds 100MB`,
+      `peak RSS ${meta.peakRssBytes} bytes exceeds 100MB (start ${meta.startRssBytes}, peak ${JSON.stringify(meta.peakMemory)})`,
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

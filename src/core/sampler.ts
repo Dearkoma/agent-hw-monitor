@@ -37,12 +37,24 @@ export async function runSampler(opts: SamplerOptions): Promise<SamplerMeta> {
   const startedAt = new Date().toISOString();
   let samples = 0;
   let peakRssBytes = 0;
+  let peakMemory: SamplerMeta['peakMemory'];
+  const startRssBytes = process.memoryUsage().rss;
   const available = new Set<string>();
 
   const record = (sample: Sample): void => {
     appendFileSync(samplesPath, JSON.stringify(sample) + '\n');
     samples += 1;
-    peakRssBytes = Math.max(peakRssBytes, process.memoryUsage().rss);
+    const usage = process.memoryUsage();
+    if (usage.rss > peakRssBytes) {
+      peakRssBytes = usage.rss;
+      peakMemory = {
+        rss: usage.rss,
+        heapTotal: usage.heapTotal,
+        heapUsed: usage.heapUsed,
+        external: usage.external,
+        arrayBuffers: usage.arrayBuffers,
+      };
+    }
     if (sample.tree) available.add('processTree');
     if (sample.gpu) available.add('gpu');
     if (sample.disk) available.add('disk');
@@ -71,6 +83,8 @@ export async function runSampler(opts: SamplerOptions): Promise<SamplerMeta> {
     endedAt: new Date().toISOString(),
     samples,
     peakRssBytes,
+    ...(peakMemory ? { peakMemory } : {}),
+    startRssBytes,
     unavailable: allMetrics.filter((name) => !available.has(name)).sort(),
   };
   // atomic replace so the post hook never reads a half-written meta.json
