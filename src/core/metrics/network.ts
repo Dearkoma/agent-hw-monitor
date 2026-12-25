@@ -63,7 +63,7 @@ export function createNetworkMeter(winLatest: () => WinPerfLatest | null = () =>
           return { rxBytesPerSec: Math.round(rx.rate), txBytesPerSec: Math.round(tx.rate) };
         }
         if (process.platform === 'darwin') {
-          const { stdout } = await execFileAsync('netstat', ['-ibn'], { timeout: 2500 });
+          const { stdout } = await execFileAsync('netstat', ['-ibn'], { timeout: 2500, maxBuffer: 256 * 1024 });
           const cur = parseNetstatIb(stdout);
           const rx = rate(prev?.rx ?? null, cur.rxBytes, now);
           const tx = rate(prev?.tx ?? null, cur.txBytes, now);

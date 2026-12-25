@@ -39,8 +39,7 @@
   },
   "dependencies": {
     "diff": "^8.0.2",
-    "koffi": "^3.5.1",
-    "systeminformation": "^5.27.7"
+    "koffi": "^3.5.1"
   },
   "devDependencies": {
     "@opencode/plugin": "^2.6.7",

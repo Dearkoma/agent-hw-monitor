@@ -15,9 +15,10 @@ export type ProcInfo = {
   memRssBytes: number;
 };
 
-type RawProc = {
+export type RawProc = {
   pid: number;
   parentPid: number;
+  name: string;
   cpuTimeMs: number;
   memRssBytes: number;
 };
@@ -81,6 +82,12 @@ function readLinuxProcesses(): RawProc[] {
       const parentPid = Number(fields[1]);
       const utime = Number(fields[11]);
       const stime = Number(fields[12]);
+      let name = stat.slice(stat.indexOf('(') + 1, close);
+      try {
+        name = readFileSync(`/proc/${pid}/comm`, 'utf8').trim() || name;
+      } catch (err) {
+        debugLog('core/metrics/process-tree', err);
+      }
       let memRssBytes = 0;
       try {
         const statm = readFileSync(`/proc/${pid}/statm`, 'utf8').trim().split(/\s+/);
@@ -92,6 +99,7 @@ function readLinuxProcesses(): RawProc[] {
       result.push({
         pid,
         parentPid,
+        name,
         // USER_HZ is 100 on Linux: ticks * 10ms
         cpuTimeMs: (utime + stime) * 10,
         memRssBytes,
@@ -105,7 +113,10 @@ function readLinuxProcesses(): RawProc[] {
 }
 
 async function readDarwinProcesses(): Promise<RawProc[]> {
-  const { stdout } = await execFileAsync('ps', ['-axo', 'pid=,ppid=,time=,rss='], { timeout: 2000 });
+  const { stdout } = await execFileAsync('ps', ['-axo', 'pid=,ppid=,time=,rss=,comm='], {
+    timeout: 2000,
+    maxBuffer: 512 * 1024,
+  });
   const result: RawProc[] = [];
   for (const line of stdout.split('\n')) {
     const parts = line.trim().split(/\s+/);
@@ -113,9 +124,11 @@ async function readDarwinProcesses(): Promise<RawProc[]> {
     const pid = Number(parts[0]);
     const parentPid = Number(parts[1]);
     if (!Number.isFinite(pid) || !Number.isFinite(parentPid)) continue;
+    const comm = parts.slice(4).join(' ');
     result.push({
       pid,
       parentPid,
+      name: comm.split('/').pop() ?? comm,
       cpuTimeMs: parsePsTime(parts[2]) * 1000,
       memRssBytes: (Number(parts[3]) || 0) * 1024,
     });
@@ -127,6 +140,7 @@ function readWindowsProcesses(): RawProc[] {
   return winSnapshot().map((p) => ({
     pid: p.pid,
     parentPid: p.parentPid,
+    name: p.name,
     cpuTimeMs: p.cpuTimeMs,
     memRssBytes: p.workingSetBytes,
   }));
@@ -137,6 +151,10 @@ async function readProcesses(): Promise<RawProc[]> {
   if (process.platform === 'darwin') return readDarwinProcesses();
   if (process.platform === 'win32') return readWindowsProcesses();
   return [];
+}
+
+export async function listProcesses(): Promise<RawProc[]> {
+  return readProcesses();
 }
 
 export function createProcessTreeMeter() {

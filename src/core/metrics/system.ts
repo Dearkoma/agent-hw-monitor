@@ -58,7 +58,10 @@ export function createSystemMeter(deps: SystemDeps = {}) {
         }
       } else if (process.platform === 'darwin') {
         try {
-          const { stdout } = await execFileAsync('sysctl', ['-n', 'vm.swapusage'], { timeout: 1500 });
+          const { stdout } = await execFileAsync('sysctl', ['-n', 'vm.swapusage'], {
+            timeout: 1500,
+            maxBuffer: 64 * 1024,
+          });
           const swap = parseSwapusage(stdout);
           if (swap) {
             swapUsedBytes = swap.usedBytes;

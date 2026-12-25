@@ -1,5 +1,5 @@
 import { debugLog } from './log.ts';
-import si from 'systeminformation';
+import { listProcesses } from './metrics/process-tree.ts';
 
 const SHELLS = new Set([
   'sh',
@@ -16,10 +16,13 @@ const SHELLS = new Set([
   'pwsh.exe',
 ]);
 
-type Proc = { pid: number; parentPid: number; name: string; command?: string };
+function normalizeName(name: string): string {
+  const base = name.split(/[\\/]/).pop() ?? name;
+  return base.replace(/^-/, '').toLowerCase();
+}
 
 function isShell(name: string): boolean {
-  return SHELLS.has(name.toLowerCase());
+  return SHELLS.has(normalizeName(name));
 }
 
 /**
@@ -28,9 +31,9 @@ function isShell(name: string): boolean {
  */
 export async function findAgentPid(startPid: number = process.ppid): Promise<number> {
   try {
-    const data = await si.processes();
-    const byPid = new Map<number, Proc>();
-    for (const p of data.list as Proc[]) byPid.set(p.pid, p);
+    const procs = await listProcesses();
+    const byPid = new Map<number, { pid: number; parentPid: number; name: string }>();
+    for (const p of procs) byPid.set(p.pid, p);
     let current = byPid.get(startPid);
     const seen = new Set<number>();
     while (current && !seen.has(current.pid)) {
@@ -40,7 +43,6 @@ export async function findAgentPid(startPid: number = process.ppid): Promise<num
     }
   } catch (err) {
     debugLog('core/attribution', err);
-    // fall through to the start pid
   }
   return startPid;
 }

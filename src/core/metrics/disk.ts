@@ -52,9 +52,12 @@ export function createDiskMeter(winLatest: () => WinPerfLatest | null = () => nu
           return { readBytesPerSec: Math.round(read.rate), writeBytesPerSec: Math.round(write.rate) };
         }
         if (process.platform === 'darwin') {
-          const { stdout } = await execFileAsync('ioreg', ['-c', 'IOBlockStorageDriver', '-r', '-w', '0', '-k', 'Statistics'], {
-            timeout: 2500,
-          });
+          // -d 1 + capped maxBuffer keep ioreg's recursive registry dump from ballooning sampler RSS
+          const { stdout } = await execFileAsync(
+            'ioreg',
+            ['-c', 'IOBlockStorageDriver', '-r', '-d', '1', '-w', '0', '-k', 'Statistics'],
+            { timeout: 2500, maxBuffer: 256 * 1024 },
+          );
           const cur = parseIoregBytes(stdout);
           const read = rate(prev?.read ?? null, cur.readBytes, now, 1);
           const write = rate(prev?.write ?? null, cur.writeBytes, now, 1);

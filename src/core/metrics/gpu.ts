@@ -1,6 +1,7 @@
-import { debugLog } from '../log.ts';
 import { execFile } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
 import { promisify } from 'node:util';
+import { debugLog } from '../log.ts';
 import { numOrNull, type GpuMetrics } from '../record.ts';
 
 const execFileAsync = promisify(execFile);
@@ -88,6 +89,52 @@ export function parseSystemProfilerGpu(text: string): GpuMetrics | null {
   }
 }
 
+function readNumberFile(path: string): number | null {
+  try {
+    return numOrNull(Number(readFileSync(path, 'utf8').trim()));
+  } catch (err) {
+    debugLog('core/metrics/gpu', err);
+    return null;
+  }
+}
+
+/** AMD/NVIDIA GPU on Linux from sysfs (no external tools or heavy modules). */
+export function readLinuxSysfsGpu(root = '/sys/class/drm'): GpuMetrics | null {
+  let cards: string[];
+  try {
+    cards = readdirSync(root).filter((name) => /^card\d+$/.test(name));
+  } catch (err) {
+    debugLog('core/metrics/gpu', err);
+    return null;
+  }
+  for (const card of cards) {
+    const base = `${root}/${card}/device`;
+    let vendorId = '';
+    try {
+      vendorId = readFileSync(`${base}/vendor`, 'utf8').trim().toLowerCase();
+    } catch (err) {
+      debugLog('core/metrics/gpu', err);
+      continue;
+    }
+    if (vendorId !== '0x1002' && vendorId !== '0x10de') continue;
+    const vendor = vendorId === '0x1002' ? 'AMD' : 'NVIDIA';
+    let label = vendor;
+    try {
+      const uevent = readFileSync(`${base}/uevent`, 'utf8');
+      const pci = uevent.match(/^PCI_ID=([0-9A-Fa-f:]+)/m);
+      if (pci) label = `${vendor} GPU (${pci[1]})`;
+    } catch (err) {
+      debugLog('core/metrics/gpu', err);
+    }
+    const utilPct = readNumberFile(`${base}/gpu_busy_percent`);
+    const totalBytes = readNumberFile(`${base}/mem_info_vram_total`);
+    const usedBytes = readNumberFile(`${base}/mem_info_vram_used`);
+    const toMb = (bytes: number | null): number | null => (bytes == null ? null : Math.round(bytes / 1024 / 1024));
+    return { vendor, model: label, utilPct, memUsedMb: toMb(usedBytes), memTotalMb: toMb(totalBytes) };
+  }
+  return null;
+}
+
 export function createGpuMeter() {
   let cached: GpuMetrics | null = null;
   let cachedAt = 0;
@@ -98,28 +145,20 @@ export function createGpuMeter() {
       const { stdout } = await execFileAsync(
         'nvidia-smi',
         ['--query-gpu=name,utilization.gpu,memory.used,memory.total', '--format=csv,noheader,nounits'],
-        { timeout: 1500, windowsHide: true },
+        { timeout: 1500, windowsHide: true, maxBuffer: 64 * 1024 },
       );
       return parseNvidiaSmi(stdout);
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
       if (code !== 'ENOENT') return null;
     }
-    if (process.platform === 'linux') {
-      try {
-        const si = (await import('systeminformation')).default;
-        const g = await si.graphics();
-        return normalizeGraphics(g.controllers as RawController[]);
-      } catch (err) {
-        debugLog('core/metrics/gpu', err);
-        return null;
-      }
-    }
+    if (process.platform === 'linux') return readLinuxSysfsGpu();
     if (process.platform === 'darwin') {
       ttlMs = 60_000;
       try {
         const { stdout } = await execFileAsync('system_profiler', ['SPDisplaysDataType', '-json'], {
           timeout: 5000,
+          maxBuffer: 512 * 1024,
         });
         return parseSystemProfilerGpu(stdout);
       } catch (err) {
