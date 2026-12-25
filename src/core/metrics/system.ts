@@ -5,7 +5,6 @@ import os from 'node:os';
 import { promisify } from 'node:util';
 import { numOrNull, type SystemMetrics } from '../record.ts';
 import { CpuMeter } from './cpu.ts';
-import { winMemory } from './win32.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -73,6 +72,7 @@ export function createSystemMeter(deps: SystemDeps = {}) {
         }
       } else if (process.platform === 'win32') {
         try {
+          const { winMemory } = await import('./win32.ts');
           const mem = winMemory();
           swapTotalBytes = Math.max(0, mem.totalPageFile - mem.totalPhys);
           const pct = numOrNull(deps.pagingPct?.());

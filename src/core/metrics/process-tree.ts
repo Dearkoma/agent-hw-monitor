@@ -3,7 +3,6 @@ import { execFile } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { round1, type TreeMetrics } from '../record.ts';
-import { winSnapshot } from './win32.ts';
 
 const execFileAsync = promisify(execFile);
 const PAGE_SIZE = 4096;
@@ -136,7 +135,9 @@ async function readDarwinProcesses(): Promise<RawProc[]> {
   return result;
 }
 
-function readWindowsProcesses(): RawProc[] {
+async function readWindowsProcesses(): Promise<RawProc[]> {
+  // koffi is only needed on Windows; load it lazily so other platforms keep a small RSS baseline
+  const { winSnapshot } = await import('./win32.ts');
   return winSnapshot().map((p) => ({
     pid: p.pid,
     parentPid: p.parentPid,
