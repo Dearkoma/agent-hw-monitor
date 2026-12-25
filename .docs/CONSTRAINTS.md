@@ -1,19 +1,33 @@
-﻿# Constraints
+# Constraints
 
-## 搴曠嚎锛堟瘡涓敼鍔ㄩ兘杩囷級
+## 底线（每个改动都过）
 
-- 涓嶈涓鸿鏀瑰姩鍙樼豢鑰屾斁鏉炬湰鏂囦欢
-- 涓嶈鏂板鎶戝埗娉ㄩ噴锛坄@ts-ignore` / `@ts-expect-error` / `eslint-disable`锛?- 涓嶈鏂板璺宠繃鐨勬祴璇曪紙`test.skip` / `todo` / 杩囨护娴嬭瘯鍚嶏級
-- 涓嶈鍒犳祴璇曟垨鍒犳柇瑷€锛涜鍒狅紝鍏堝仠涓嬫潵鎶ョ粰鐢ㄦ埛
-- 涓嶈鐣欏崐鎴愬搧锛堟湭瀹炵幇鐨勬々銆佺┖ catch銆佸崰浣?TODO锛?- 婧愮爜閲屼笉璁稿嚭鐜板瘑閽?鍑嵁
-- 澶栭儴杈撳叆蹇呴』鏍￠獙
+- 不许为让改动变绿而放松本文件
+- 不许新增抑制注释（`@ts-ignore` / `@ts-expect-error` / `eslint-disable`）
+- 不许新增跳过的测试（`test.skip` / `todo` / 过滤测试名）
+- 不许删测试或删断言；要删，先停下来报给用户
+- 不许留半成品（未实现的桩、空 catch、占位 TODO）
+- 源码里不许出现密钥/凭据
+- 外部输入必须校验
 
-## 鍛戒护锛堣繖灏辨槸銆岀豢銆嶇殑瀹氫箟锛?
-| 妫€鏌?| 鍛戒护 | 浠€涔堟椂鍊欒窇 |
+## 命令（这就是「绿」的定义）
+
+| 检查 | 命令 | 什么时候跑 |
 |---|---|---|
-| 绫诲瀷妫€鏌?| `npm run typecheck` | 姣忔鏀瑰畬 |
-| 娴嬭瘯 | `npm test` | 姣忎釜浠诲姟鏀跺熬 |
-| 鎵撳寘妫€鏌?| `npm run build` | 姣忎釜浠诲姟鏀跺熬 |
-| 涓夌郴缁?CI | `.github/workflows/ci.yml` | push / PR / 鎵嬪姩瑙﹀彂 |
+| 类型检查 | `npm run typecheck` | 每次改完 |
+| 测试 | `npm test` | 每个任务收尾 |
+| 打包检查 | `npm run build` | 每个任务收尾 |
+| 三系统 CI | `.github/workflows/ci.yml` | push / PR / 手动触发 |
+| skillport 类型检查 | `cd skillport && npm run typecheck` | 每次改完 |
+| skillport 测试 | `cd skillport && npm test` | 每个任务收尾 |
+| skillport 打包检查 | `cd skillport && npm run build` | 每个任务收尾 |
+| skillport 三系统 CI | `.github/workflows/skillport-ci.yml` | push / PR / 手动触发 |
 
-鏈湴鍙窇绫诲瀷妫€鏌ヤ笌 `node --test`锛圢ode 24 鐩存帴杩愯 TypeScript锛屾棤缂栬瘧姝ラ锛夈€備笁绯荤粺鏉冨▉楠岃瘉鍦?CI锛涘綋鍓嶅熀绾匡細鏈湴 Windows 鍏ㄩ噺閫氳繃锛孋I 灏氭湭鍦ㄨ繙绔繍琛岋紙浠撳簱鏃犺繙绔紝闇€鐢ㄦ埛鍏佽 push 鎴栧紑 PR锛夈€?
+本地只跑类型检查与 `node --test`（Node 24 直接运行 TypeScript，无编译步骤）。三系统权威验证在 CI；当前基线：本地 Windows 全量通过（44/44），远端 CI（https://github.com/Dearkoma/agent-hw-monitor ，run 51794189222）Windows / macOS / Ubuntu 三系统全部通过。
+
+## 范围说明
+
+仓库里有两个包：
+
+- 根目录 `agent-hw-monitor`（`package.json`、`tsconfig.json`、`.github/workflows/ci.yml`）：上表前四行是它的门，本次改动未修改它。
+- `skillport/`（`package.json`、`.github/workflows/skillport-ci.yml`）：上表后四行是它的门；本次改动新增该包，没有放松根包的门。

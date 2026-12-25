@@ -216,6 +216,24 @@ test('DeepSeek Harness installer forwards to dsh plugin add/remove and backs up 
   }
 });
 
+test('DeepSeek Harness installer cleans up its backup marker when dsh fails', () => {
+  const home = mkdtempSync(join(tmpdir(), 'ahm-dsh-fail-'));
+  const profilePkg = join(home, '.dsh', 'profiles', 'web', 'package.json');
+  const original = dshRunner.run;
+  dshRunner.run = () => {
+    throw new Error('dsh not found');
+  };
+  try {
+    const cmd = { packageRoot: home, statusline: () => '', hookPre: () => '', hookPost: () => '', report: () => '' };
+    assert.throws(() => deepSeekHarnessAdapter.install(home, cmd), /dsh not found/);
+    assert.equal(existsSync(`${profilePkg}.ahm-created`), false);
+    assert.equal(existsSync(`${profilePkg}.ahm-backup`), false);
+  } finally {
+    dshRunner.run = original;
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('DeepSeek Harness client.js is valid syntax and package manifest wires the dsh halves', () => {
   execFileSync(process.execPath, ['--check', clientJs]);
   const client = readFileSync(clientJs, 'utf8');
